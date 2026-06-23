@@ -2,30 +2,26 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 <BaseLayout>
-  <main class="max-w-2xl mx-auto px-4 py-12">
-    <header class="mb-8 flex items-center gap-4">
-      <div class="avatar size-12 rounded-full bg-primary/10 flex items-center justify-center">
-        <span class="text-primary font-semibold text-lg">LS</span>
+  <main class="max-w-xl mx-auto px-4 py-16">
+    <header class="mb-10">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="size-8 rounded-lg bg-primary flex items-center justify-center">
+          <span class="text-primary-foreground font-bold text-sm tracking-tight">LS</span>
+        </div>
+        <h1 class="text-xl font-semibold tracking-tight">Loro Sync</h1>
+        <span id="sync-badge" class="badge ml-auto text-xs">Offline</span>
       </div>
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight">Loro Sync</h1>
-        <p class="text-sm text-muted-foreground">Collaborative list — offline-first CRDT sync</p>
-      </div>
-      <span id="sync-badge" class="badge badge-outline ml-auto">Offline</span>
+      <p class="text-sm text-muted-foreground">Offline-first collaborative list &mdash; add items, open a second tab, watch them sync.</p>
     </header>
 
-    <article class="card mb-8">
-      <header>
-        <h2 class="text-lg font-medium">Add an item</h2>
-        <p class="text-sm text-muted-foreground">Changes sync automatically across tabs.</p>
-      </header>
+    <article class="card mb-6">
       <section>
         <form id="add-form" class="flex gap-3">
           <input
             type="text"
             id="item-input"
             class="input flex-1"
-            placeholder="What needs doing?"
+            placeholder="Add an item&hellip;"
             required
             autocomplete="off"
           />
@@ -35,33 +31,60 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     </article>
 
     <article class="card">
-      <header class="flex items-center justify-between">
-        <div>
-          <h2 class="text-lg font-medium">Items</h2>
-          <p class="text-sm text-muted-foreground">
-            <span id="item-count">0</span> item(s)
-          </p>
-        </div>
-        <button id="clear-btn" class="btn btn-ghost btn-sm text-muted-foreground" type="button">
-          Clear all
-        </button>
+      <header class="flex items-center justify-between mb-2">
+        <h2 class="text-sm font-medium text-muted-foreground">
+          Items &middot; <span id="item-count">0</span>
+        </h2>
+        <button id="clear-btn" class="btn btn-ghost btn-sm text-muted-foreground" type="button">Clear</button>
       </header>
       <section>
-        <div id="item-list" class="divide-y divide-border">
-          <div class="empty py-12 text-center">
-            <p class="text-muted-foreground">No items yet. Add one above.</p>
+        <div id="item-list" class="divide-y divide-border -mx-4">
+          <div class="empty py-16 text-center">
+            <div class="size-12 rounded-full bg-muted mx-auto mb-3 flex items-center justify-center">
+              <svg class="size-6 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+            </div>
+            <p class="text-sm text-muted-foreground">Nothing here yet. Type something above.</p>
           </div>
         </div>
       </section>
     </article>
 
-    <footer class="mt-8">
-      <div class="alert text-sm">
-        <p>
-          <strong>How sync works:</strong> each browser tab holds a local Loro CRDT document.
-          Changes push to the server via Astro Actions, and a 3-second poll pulls remote changes.
-          Data persists in SQLite.
-        </p>
+    <footer class="mt-12">
+      <h3 class="text-sm font-medium text-muted-foreground mb-4">How sync works</h3>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <article class="card">
+          <section class="flex flex-col items-center text-center gap-2">
+            <div class="size-10 rounded-full bg-primary/10 flex items-center justify-center">
+              <svg class="size-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            </div>
+            <div>
+              <p class="text-sm font-medium">Local CRDT</p>
+              <p class="text-xs text-muted-foreground">Each tab holds a Loro document. Edits are instant and conflict-free.</p>
+            </div>
+          </section>
+        </article>
+        <article class="card">
+          <section class="flex flex-col items-center text-center gap-2">
+            <div class="size-10 rounded-full bg-primary/10 flex items-center justify-center">
+              <svg class="size-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"/></svg>
+            </div>
+            <div>
+              <p class="text-sm font-medium">Auto Push</p>
+              <p class="text-xs text-muted-foreground">Changes push to the server after 500ms of inactivity via Astro Actions.</p>
+            </div>
+          </section>
+        </article>
+        <article class="card">
+          <section class="flex flex-col items-center text-center gap-2">
+            <div class="size-10 rounded-full bg-primary/10 flex items-center justify-center">
+              <svg class="size-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/></svg>
+            </div>
+            <div>
+              <p class="text-sm font-medium">SQLite Persist</p>
+              <p class="text-xs text-muted-foreground">Snapshots compacted to SQLite. Data survives server restarts.</p>
+            </div>
+          </section>
+        </article>
       </div>
     </footer>
   </main>
@@ -77,7 +100,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     const itemList = document.getElementById('item-list');
     const itemCount = document.getElementById('item-count');
     const clearBtn = document.getElementById('clear-btn');
-    const emptyState = `<div class="empty py-12 text-center"><p class="text-muted-foreground">No items yet. Add one above.</p></div>`;
+    const emptyState = `<div class="empty py-16 text-center"><div class="size-12 rounded-full bg-muted mx-auto mb-3 flex items-center justify-center"><svg class="size-6 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg></div><p class="text-sm text-muted-foreground">Nothing here yet. Type something above.</p></div>`;
 
     function escapeHtml(s) {
       const div = document.createElement('div');
@@ -124,8 +147,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     function setSyncStatus(status) {
       syncBadge.textContent = status;
       syncBadge.className = status === 'Synced'
-        ? 'badge badge-outline ml-auto border-emerald-500/30 text-emerald-400'
-        : 'badge badge-outline ml-auto border-amber-500/30 text-amber-400';
+        ? 'badge ml-auto text-xs border-emerald-500/30 text-emerald-400'
+        : 'badge ml-auto text-xs border-amber-500/30 text-amber-400';
     }
 
     doc.subscribe(() => renderList());
