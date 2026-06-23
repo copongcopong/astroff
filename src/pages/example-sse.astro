@@ -1,0 +1,315 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+<BaseLayout>
+  <main class="max-w-xl mx-auto px-4 py-16">
+    <header class="mb-10">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="size-8 rounded-lg bg-primary flex items-center justify-center">
+          <span class="text-primary-foreground font-bold text-sm tracking-tight">LS</span>
+        </div>
+        <h1 class="text-xl font-semibold tracking-tight">Loro Sync</h1>
+        <span id="sync-badge" class="badge ml-auto text-xs">Offline</span>
+        <button id="pause-btn" class="btn btn-ghost btn-sm-icon text-muted-foreground" type="button" title="Pause sync">
+          <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        </button>
+      </div>
+      <p class="text-sm text-muted-foreground">Offline-first collaborative list &mdash; real-time via <span class="text-emerald-400 font-medium">SSE</span></p>
+    </header>
+
+    <article class="card mb-6">
+      <section>
+        <form id="add-form" class="flex gap-3">
+          <input type="text" id="item-input" class="input flex-1" placeholder="Add an item&hellip;" required autocomplete="off" />
+          <button type="submit" class="btn btn-primary">Add</button>
+        </form>
+      </section>
+    </article>
+
+    <article class="card">
+      <header class="flex items-center justify-between mb-2">
+        <h2 class="text-sm font-medium text-muted-foreground">
+          Items &middot; <span id="item-count">0</span>
+        </h2>
+        <button id="clear-btn" class="btn btn-ghost btn-sm text-muted-foreground" type="button">Clear</button>
+      </header>
+      <section>
+        <div id="item-list" class="divide-y divide-border -mx-4">
+          <div class="empty py-16 text-center">
+            <div class="size-12 rounded-full bg-muted mx-auto mb-3 flex items-center justify-center">
+              <svg class="size-6 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+            </div>
+            <p class="text-sm text-muted-foreground">Nothing here yet. Type something above.</p>
+          </div>
+        </div>
+      </section>
+    </article>
+
+    <details class="card mt-6" id="debug-panel">
+      <summary class="cursor-pointer select-none px-6 py-3 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors flex items-center gap-2">
+        <svg class="size-4 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+        Debug Log
+        <span id="debug-count" class="badge text-xs ml-auto">0</span>
+      </summary>
+      <section class="border-t border-border px-0 py-0">
+        <pre id="debug-log" class="text-xs font-mono text-muted-foreground max-h-80 overflow-y-auto p-4 m-0 whitespace-pre-wrap break-all" style="background:var(--color-muted)"></pre>
+      </section>
+    </details>
+
+    <footer class="mt-12">
+      <h3 class="text-sm font-medium text-muted-foreground mb-4">How sync works</h3>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <article class="card">
+          <section class="flex flex-col items-center text-center gap-2">
+            <div class="size-10 rounded-full bg-primary/10 flex items-center justify-center">
+              <svg class="size-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            </div>
+            <div>
+              <p class="text-sm font-medium">Local CRDT</p>
+              <p class="text-xs text-muted-foreground">Each tab holds a Loro document. Edits are instant and conflict-free.</p>
+            </div>
+          </section>
+        </article>
+        <article class="card">
+          <section class="flex flex-col items-center text-center gap-2">
+            <div class="size-10 rounded-full bg-primary/10 flex items-center justify-center">
+              <svg class="size-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            </div>
+            <div>
+              <p class="text-sm font-medium">SSE Push</p>
+              <p class="text-xs text-muted-foreground">Server pushes update events via SSE. No polling — real-time sync.</p>
+            </div>
+          </section>
+        </article>
+        <article class="card">
+          <section class="flex flex-col items-center text-center gap-2">
+            <div class="size-10 rounded-full bg-primary/10 flex items-center justify-center">
+              <svg class="size-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/></svg>
+            </div>
+            <div>
+              <p class="text-sm font-medium">SQLite Persist</p>
+              <p class="text-xs text-muted-foreground">Snapshots compacted to SQLite. Data survives server restarts.</p>
+            </div>
+          </section>
+        </article>
+      </div>
+    </footer>
+  </main>
+
+  <script type="module">
+    import { initClientDoc, pullFromServer, subscribeAndAutoPush } from '@astroff/loro-sync/client';
+
+    const doc = initClientDoc();
+
+    // ── Intercept doc.import() to log remote merges with deltas
+    const _import = doc.import.bind(doc);
+    let importSeq = 0;
+    doc.import = function (bytes) {
+      importSeq++;
+      const len = bytes?.length ?? 0;
+      const itemsBefore = list.length;
+      const peersBefore = doc.vvToFrontiers(doc.oplogVersion()).length;
+      _import(bytes);
+      const itemsAfter = list.length;
+      const peersAfter = doc.vvToFrontiers(doc.oplogVersion()).length;
+      const itemD = itemsAfter - itemsBefore;
+      const peerD = peersAfter - peersBefore;
+      if (itemD !== 0 || peerD !== 0) {
+        log('MERGE', `#${importSeq} import ${fmtBytes(len)} → items ${itemsBefore}→${itemsAfter} (${itemD>=0?'+':''}${itemD})  peers ${peersBefore}→${peersAfter} (${peerD>=0?'+':''}${peerD})`);
+      } else {
+        log('MERGE', `#${importSeq} import ${fmtBytes(len)} — no changes`);
+      }
+    };
+
+    const list = doc.getList('items');
+    let serverVersion = {};
+
+    const syncBadge = document.getElementById('sync-badge');
+    const itemList = document.getElementById('item-list');
+    const itemCount = document.getElementById('item-count');
+    const clearBtn = document.getElementById('clear-btn');
+    const emptyState = `<div class="empty py-16 text-center"><div class="size-12 rounded-full bg-muted mx-auto mb-3 flex items-center justify-center"><svg class="size-6 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg></div><p class="text-sm text-muted-foreground">Nothing here yet. Type something above.</p></div>`;
+
+    // ── Debug log ──────────────────────────────────────────────
+    const debugLog = document.getElementById('debug-log');
+    const debugCount = document.getElementById('debug-count');
+    let debugLines = 0;
+    function log(type, msg) {
+      debugLines++;
+      debugCount.textContent = String(debugLines);
+      const now = new Date();
+      const ts = now.toISOString().slice(11, 23);
+      const tag = type.toUpperCase().padEnd(6);
+      debugLog.textContent += `\n${ts}  ${tag}  ${msg}`;
+      debugLog.scrollTop = debugLog.scrollHeight;
+    }
+    function fmtBytes(n) { return n >= 1024 ? (n / 1024).toFixed(1) + 'KB' : n + 'B'; }
+
+    // Intercept fetch for request/response logging
+    const _fetch = window.fetch;
+    window.fetch = async function (input, init) {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : '';
+      if (!url.includes('/_actions/')) return _fetch.apply(this, arguments);
+      const action = url.includes('pull') ? 'PULL↗' : 'PUSH↗';
+      const t0 = performance.now();
+      let reqSize = 0, reqVV = '';
+      if (init?.body) {
+        try {
+          const b = JSON.parse(typeof init.body === 'string' ? init.body : '');
+          reqSize = typeof init.body === 'string' ? init.body.length : 0;
+          if (action === 'PULL↗') reqVV = ` peers:${Object.keys(b.clientVersion||{}).length}`;
+        } catch {}
+      }
+      const res = await _fetch.apply(this, arguments);
+      const clientMs = Math.round(performance.now() - t0);
+      const resSize = parseInt(res.headers.get('content-length') || '0');
+      if (res.ok) {
+        log(action, `${reqVV} req:${fmtBytes(reqSize)} → ${res.status} res:${fmtBytes(resSize)} ${clientMs}ms`);
+      } else {
+        log('ERROR', `${action} → ${res.status} ${clientMs}ms`);
+      }
+      return res;
+    };
+
+    let commitSeq = 0;
+    new MutationObserver((ms) => {
+      for (const m of ms) {
+        if (m.type === 'childList' && (m.addedNodes.length || m.removedNodes.length)) {
+          commitSeq++;
+          const ops = [];
+          if (m.addedNodes.length) ops.push(`+${m.addedNodes.length}`);
+          if (m.removedNodes.length) ops.push(`-${m.removedNodes.length}`);
+          log('COMMIT', `#${commitSeq} DOM ${ops.join(' ')} items:${itemCount?.textContent}`);
+        }
+      }
+    }).observe(itemList, { childList: true, subtree: true });
+
+    new MutationObserver(() => {
+      log('STATUS', `→ "${syncBadge.textContent}"`);
+    }).observe(syncBadge, { characterData: true, childList: true, subtree: true });
+
+    log('INIT', `peer:${doc.peerId} doc:"items" — SSE mode`);
+
+    function escapeHtml(s) {
+      const div = document.createElement('div');
+      div.textContent = s;
+      return div.innerHTML;
+    }
+
+    function renderList() {
+      const items = [];
+      for (let i = 0; i < list.length; i++) items.push(String(list.get(i)));
+      itemCount.textContent = String(items.length);
+      if (items.length === 0) { itemList.innerHTML = emptyState; return; }
+      itemList.innerHTML = items.map((item, i) =>
+        `<div class="item p-3 flex items-center gap-3 group"><span class="flex-1 truncate">${escapeHtml(item)}</span><button class="btn btn-ghost btn-sm-icon text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity" data-index="${i}" aria-label="Remove ${escapeHtml(item)}" type="button">&times;</button></div>`
+      ).join('');
+      itemList.querySelectorAll('button[data-index]').forEach((btn) => {
+        btn.addEventListener('click', () => { const idx = parseInt(btn.dataset.index); list.delete(idx, 1); doc.commit(); });
+      });
+    }
+
+    function setSyncStatus(status) {
+      syncBadge.textContent = status;
+      const map = {
+        'Synced':  'badge ml-auto text-xs border-emerald-500/30 text-emerald-400',
+        'Offline': 'badge ml-auto text-xs border-amber-500/30 text-amber-400',
+        'Paused':  'badge ml-auto text-xs border-slate-500/30 text-slate-400',
+        'SSE':     'badge ml-auto text-xs border-emerald-500/30 text-emerald-400',
+      };
+      syncBadge.className = map[status] || map['Offline'];
+    }
+
+    doc.subscribe(() => renderList());
+
+    // ── Pause / Resume ───────────────────────────────────────
+    let paused = false;
+    let unsubAutoPush = null;
+    const pauseBtn = document.getElementById('pause-btn');
+    const pauseIcon = pauseBtn.querySelector('svg');
+
+    function setPaused(state) {
+      paused = state;
+      if (paused) {
+        pauseIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>';
+        pauseBtn.title = 'Resume sync';
+        setSyncStatus('Paused');
+        if (unsubAutoPush) { unsubAutoPush(); unsubAutoPush = null; }
+        log('PAUSE', 'Sync paused');
+      } else {
+        pauseIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/>';
+        pauseBtn.title = 'Pause sync';
+        setSyncStatus('SSE');
+        unsubAutoPush = subscribeAndAutoPush(doc, 'default', () => serverVersion, (v) => { serverVersion = v; }, 500);
+        log('PAUSE', 'Sync resumed — SSE active');
+      }
+    }
+    pauseBtn.addEventListener('click', () => setPaused(!paused));
+
+    // ── SSE connection ───────────────────────────────────────
+    let sseReconnectTimer = null;
+
+    function connectSSE() {
+      if (paused) return;
+      const sse = new EventSource(`/api/sse?documentName=default`);
+
+      sse.addEventListener('connected', (e) => {
+        log('SSE', `connected — stream open`);
+      });
+
+      sse.addEventListener('update', async (e) => {
+        log('SSE', `← update event — pulling remote changes`);
+        try {
+          serverVersion = await pullFromServer(doc);
+        } catch (err) {
+          log('ERROR', `SSE pull failed: ${err.message}`);
+        }
+      });
+
+      sse.addEventListener('error', () => {
+        log('SSE', `connection lost — reconnecting in 3s`);
+        sse.close();
+        if (!paused) {
+          sseReconnectTimer = setTimeout(connectSSE, 3000);
+        }
+      });
+
+      return sse;
+    }
+
+    let sseConnection = null;
+
+    // ── Initial pull then start SSE ──────────────────────────
+    pullFromServer(doc)
+      .then((version) => {
+        serverVersion = version;
+        setSyncStatus('SSE');
+        renderList();
+        unsubAutoPush = subscribeAndAutoPush(doc, 'default', () => serverVersion, (v) => { serverVersion = v; }, 500);
+        sseConnection = connectSSE();
+      })
+      .catch((err) => {
+        setSyncStatus('Offline');
+        log('ERROR', `Initial pull failed: ${err.message}`);
+        sseConnection = connectSSE();
+      });
+
+    // Form submit
+    document.getElementById('add-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('item-input');
+      const value = input.value.trim();
+      if (!value) return;
+      list.insert(list.length, value);
+      doc.commit();
+      input.value = '';
+      input.focus();
+    });
+
+    // Clear all
+    clearBtn.addEventListener('click', () => {
+      while (list.length > 0) list.delete(0, 1);
+      doc.commit();
+    });
+  </script>
+</BaseLayout>

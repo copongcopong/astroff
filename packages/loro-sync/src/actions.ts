@@ -2,6 +2,7 @@ import { defineAction, ActionError } from 'astro:actions';
 import { z } from 'astro/zod';
 import { getDbPath } from './server/config';
 import { initDb, getOrCreateDocument } from './server/db';
+import { sseBroadcast } from '../../../src/lib/sse-broadcast';
 import {
   loadDoc,
   getMissingUpdates,
@@ -89,6 +90,8 @@ export const sync = {
       const loroDoc = loadDoc(doc.id, doc.snapshot ? new Uint8Array(doc.snapshot) : null);
       flushAndCompact(doc.id);
       const vv = getOplogVersion(loroDoc);
+
+      sseBroadcast.notify(documentName);
 
       return {
         version: vv,
