@@ -49,6 +49,16 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       </section>
     </article>
 
+    <details class="card mt-6" id="debug-panel">
+      <summary class="cursor-pointer select-none px-6 py-3 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors flex items-center gap-2">
+        <svg class="size-4 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+        Debug Log
+        <span id="debug-count" class="badge text-xs ml-auto">0</span>
+      </summary>
+      <section class="border-t border-border px-0 py-0">
+        <pre id="debug-log" class="text-xs font-mono text-muted-foreground max-h-80 overflow-y-auto p-4 m-0 whitespace-pre-wrap break-all" style="background:var(--color-muted)"></pre>
+      </section>
+    </details>
     <footer class="mt-12">
       <h3 class="text-sm font-medium text-muted-foreground mb-4">How sync works</h3>
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -101,6 +111,74 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     const itemCount = document.getElementById('item-count');
     const clearBtn = document.getElementById('clear-btn');
     const emptyState = `<div class="empty py-16 text-center"><div class="size-12 rounded-full bg-muted mx-auto mb-3 flex items-center justify-center"><svg class="size-6 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg></div><p class="text-sm text-muted-foreground">Nothing here yet. Type something above.</p></div>`;
+
+    // ── Debug log ──────────────────────────────────────────────
+    const debugLog = document.getElementById('debug-log');
+    const debugCount = document.getElementById('debug-count');
+    let debugLines = 0;
+
+    function log(type, msg) {
+      debugLines++;
+      debugCount.textContent = String(debugLines);
+      const now = new Date();
+      const ts = now.toISOString().slice(11, 23);
+      const tag = type.toUpperCase().padEnd(6);
+      debugLog.textContent += `\n${ts}  ${tag}  ${msg}`;
+      debugLog.scrollTop = debugLog.scrollHeight;
+    }
+
+    function fmtBytes(n) { return n >= 1024 ? (n / 1024).toFixed(1) + 'KB' : n + 'B'; }
+    function fmtMs(n) { return n < 10 ? n + 'ms' : n < 1000 ? n + 'ms' : (n / 1000).toFixed(1) + 's'; }
+
+    // Intercept fetch for request/response logging
+    const _fetch = window.fetch;
+    window.fetch = async function (input, init) {
+      const url = typeof input === 'string' ? input : input instanceof Request ? input.url : '';
+      if (!url.includes('/_actions/')) return _fetch.apply(this, arguments);
+
+      const action = url.includes('pull') ? 'PULL↗' : 'PUSH↗';
+      const t0 = performance.now();
+      let reqSize = 0, reqVV = '';
+      if (init?.body) {
+        try {
+          const b = JSON.parse(typeof init.body === 'string' ? init.body : '');
+          reqSize = typeof init.body === 'string' ? init.body.length : 0;
+          if (action === 'PULL↗') reqVV = ` peers:${Object.keys(b.clientVersion||{}).length}`;
+        } catch {}
+      }
+
+      const res = await _fetch.apply(this, arguments);
+      const clientMs = Math.round(performance.now() - t0);
+      const resSize = parseInt(res.headers.get('content-length') || '0');
+
+      if (res.ok) {
+        // Astro Actions use devalue serialization, not JSON — skip body parse
+        log(action, `${reqVV} req:${fmtBytes(reqSize)} → ${res.status} res:${fmtBytes(resSize)} net:${fmtMs(clientMs)}`);
+      } else {
+        log('ERROR', `${action} → ${res.status} net:${fmtMs(clientMs)}`);
+      }
+      return res;
+    };
+
+    let commitSeq = 0;
+    // Watch DOM for commit-driven renders
+    new MutationObserver((ms) => {
+      for (const m of ms) {
+        if (m.type === 'childList' && (m.addedNodes.length || m.removedNodes.length)) {
+          commitSeq++;
+          const ops = [];
+          if (m.addedNodes.length) ops.push(`+${m.addedNodes.length}`);
+          if (m.removedNodes.length) ops.push(`-${m.removedNodes.length}`);
+          log('COMMIT', `#${commitSeq} DOM ${ops.join(' ')} items:${itemCount?.textContent}`);
+        }
+      }
+    }).observe(itemList, { childList: true, subtree: true });
+
+    new MutationObserver(() => {
+      log('STATUS', `→ "${syncBadge.textContent}"`);
+    }).observe(syncBadge, { characterData: true, childList: true, subtree: true });
+
+    log('INIT', `peer:${doc.peerId} doc:"items" — waiting for pull`);
 
     function escapeHtml(s) {
       const div = document.createElement('div');

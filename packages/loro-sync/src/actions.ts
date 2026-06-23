@@ -26,15 +26,25 @@ export const sync = {
       clientVersion: z.record(z.string(), z.number()).default({}),
     }),
     handler: async ({ documentName, clientVersion }) => {
+      const t0 = performance.now();
       ensureInit();
       const doc = getOrCreateDocument(documentName);
       const loroDoc = loadDoc(doc.id, doc.snapshot ? new Uint8Array(doc.snapshot) : null);
+      const vv = getOplogVersion(loroDoc);
 
       if (Object.keys(clientVersion).length === 0) {
+        const snapshot = loroDoc.export({ mode: 'snapshot' });
         return {
           mode: 'full' as const,
-          snapshot: Array.from(loroDoc.export({ mode: 'snapshot' })),
-          version: getOplogVersion(loroDoc),
+          snapshot: Array.from(snapshot),
+          version: vv,
+          _debug: {
+            serverMs: Math.round(performance.now() - t0),
+            snapshotBytes: snapshot.length,
+            docPeers: Object.keys(vv).length,
+            mode: 'full',
+            coldStart: doc.snapshot === null,
+          },
         };
       }
 
@@ -42,7 +52,14 @@ export const sync = {
       return {
         mode: 'delta' as const,
         updates: Array.from(missingBytes),
-        version: getOplogVersion(loroDoc),
+        version: vv,
+        _debug: {
+          serverMs: Math.round(performance.now() - t0),
+          updateBytes: missingBytes.length,
+          docPeers: Object.keys(vv).length,
+          mode: 'delta',
+          coldStart: false,
+        },
       };
     },
   }),
@@ -53,11 +70,11 @@ export const sync = {
       updates: z.array(z.number()),
     }),
     handler: async ({ documentName, updates }) => {
+      const t0 = performance.now();
       ensureInit();
       const doc = getOrCreateDocument(documentName);
       const updateBytes = new Uint8Array(updates);
 
-      // Pre-load to ensure doc is in cache
       loadDoc(doc.id, doc.snapshot ? new Uint8Array(doc.snapshot) : null);
 
       try {
@@ -71,8 +88,17 @@ export const sync = {
 
       const loroDoc = loadDoc(doc.id, doc.snapshot ? new Uint8Array(doc.snapshot) : null);
       flushAndCompact(doc.id);
+      const vv = getOplogVersion(loroDoc);
 
-      return { version: getOplogVersion(loroDoc) };
+      return {
+        version: vv,
+        _debug: {
+          serverMs: Math.round(performance.now() - t0),
+          recvBytes: updateBytes.length,
+          docPeers: Object.keys(vv).length,
+          compacted: true,
+        },
+      };
     },
   }),
 };
