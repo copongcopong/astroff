@@ -1,15 +1,19 @@
 import type { AstroIntegration } from 'astro';
 import wasm from 'vite-plugin-wasm';
 import topLevelAwait from 'vite-plugin-top-level-await';
-import { setDbPath } from './server/config';
+import { setDbPath, setMaxSnapshotBytes } from './server/config';
 
 export interface LoroSyncOptions {
+  /** SQLite file path. Default: './data/app.db' */
   dbPath?: string;
-  documentName?: string;
+  /** Max bytes for a full snapshot before switching to shallow snapshots.
+   *  Default: 1MB (1_000_000). Set to Infinity to always use full snapshots. */
+  maxSnapshotBytes?: number;
 }
 
 export default function loroSync(opts: LoroSyncOptions = {}): AstroIntegration {
   const dbPath = opts.dbPath || './data/app.db';
+  const maxSnapshotBytes = opts.maxSnapshotBytes ?? 1_000_000;
 
   return {
     name: '@astroff/loro-sync',
@@ -24,9 +28,8 @@ export default function loroSync(opts: LoroSyncOptions = {}): AstroIntegration {
           },
         });
 
-        if (dbPath) {
-          setDbPath(dbPath);
-        }
+        setDbPath(dbPath);
+        setMaxSnapshotBytes(maxSnapshotBytes);
       },
       'astro:config:done': ({ injectTypes }) => {
         injectTypes({

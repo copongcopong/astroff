@@ -228,6 +228,9 @@ Open `http://localhost:4321/example` (polling) or `http://localhost:4321/example
 interface LoroSyncOptions {
   /** SQLite file path. Default: './data/app.db' */
   dbPath?: string;
+  /** Max bytes for a full snapshot before switching to shallow snapshots.
+   *  Default: 1MB. Set to Infinity to always use full snapshots. */
+  maxSnapshotBytes?: number;
 }
 ```
 

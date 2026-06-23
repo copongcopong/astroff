@@ -1,6 +1,7 @@
 import { LoroDoc, type VersionVector } from 'loro-crdt';
 import { getAllUpdates, purgeUpdates, saveSnapshot, saveUpdate } from './db';
 import { vvToRecord, recordToVv } from './vv-utils';
+import { getMaxSnapshotBytes } from './config';
 import type { VersionVectorRecord } from '../types';
 
 const docCache = new Map<number, LoroDoc>();
@@ -52,8 +53,19 @@ export function flushAndCompact(docId: number): void {
   const doc = docCache.get(docId);
   if (!doc) return;
 
-  const snapshot = doc.export({ mode: 'snapshot' });
   const version = vvToRecord(doc, doc.oplogVersion());
-  saveSnapshot(docId, snapshot, JSON.stringify(version));
-  purgeUpdates(docId);
+  const full = doc.export({ mode: 'snapshot' });
+  const maxBytes = getMaxSnapshotBytes();
+
+  if (full.length <= maxBytes) {
+    // Full snapshot fits within threshold — compact and purge update log
+    saveSnapshot(docId, full, JSON.stringify(version));
+    purgeUpdates(docId);
+  } else {
+    // Snapshot too large — use shallow snapshot (current state, no history)
+    // Keep updates so clients behind the frontier can delta-sync
+    const shallow = doc.export({ mode: 'shallow-snapshot', frontiers: doc.oplogFrontiers() });
+    saveSnapshot(docId, shallow, JSON.stringify(version));
+    // Updates accumulate — periodically re-compact when count exceeds threshold
+  }
 }
