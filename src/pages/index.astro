@@ -1,0 +1,100 @@
+---
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Astro + Loro + SQLite — Offline-First Sync</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.5rem; margin-bottom: 0.5rem; }
+    #status { color: #666; font-size: 0.875rem; margin-bottom: 1rem; }
+    #add-form { display: flex; gap: 0.5rem; margin-bottom: 1rem; }
+    #item-input { flex: 1; padding: 0.5rem; font-size: 1rem; border: 1px solid #ccc; border-radius: 4px; }
+    button { padding: 0.5rem 1rem; font-size: 0.875rem; border: 1px solid #ccc; border-radius: 4px; background: #f0f0f0; cursor: pointer; }
+    button:hover { background: #e0e0e0; }
+    #item-list { list-style: none; padding: 0; }
+    #item-list li { padding: 0.5rem; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; }
+    #item-list li button { background: none; border: none; color: #c00; font-size: 1rem; padding: 0 0.5rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>Collaborative List</h1>
+  <p id="status">Initializing...</p>
+  <form id="add-form">
+    <input type="text" id="item-input" placeholder="Add item..." required />
+    <button type="submit">Add</button>
+  </form>
+  <ul id="item-list"></ul>
+
+  <script type="module">
+    import { initClientDoc, pullFromServer, subscribeAndAutoPush } from '@astroff/loro-sync/client';
+
+    const doc = initClientDoc();
+    const list = doc.getList('items');
+    let serverVersion = {};
+
+    const statusEl = document.getElementById('status');
+    const listEl = document.getElementById('item-list');
+
+    function renderList() {
+      const items = [];
+      for (let i = 0; i < list.length; i++) {
+        items.push(String(list.get(i)));
+      }
+      listEl.innerHTML = items.map((item, i) =>
+        `<li><span>${escapeHtml(item)}</span> <button data-index="${i}" aria-label="Remove ${escapeHtml(item)}">&times;</button></li>`
+      ).join('');
+
+      listEl.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const idx = parseInt(btn.dataset.index);
+          list.delete(idx, 1);
+          doc.commit();
+        });
+      });
+    }
+
+    function escapeHtml(s) {
+      const div = document.createElement('div');
+      div.textContent = s;
+      return div.innerHTML;
+    }
+
+    doc.subscribe(() => renderList());
+
+    pullFromServer(doc).then((version) => {
+      serverVersion = version;
+      statusEl.textContent = 'Synced';
+      renderList();
+      subscribeAndAutoPush(doc, 'default', () => serverVersion, (v) => { serverVersion = v; }, 500);
+
+      // Periodically pull remote changes from other clients
+      setInterval(async () => {
+        try {
+          const newVersion = await pullFromServer(doc);
+          serverVersion = newVersion;
+        } catch (err) {
+          console.error('Periodic pull failed:', err);
+        }
+      }, 3000);
+    }).catch(err => {
+      statusEl.textContent = 'Sync failed: ' + err.message;
+      console.error(err);
+    });
+
+    document.getElementById('add-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('item-input');
+      const value = input.value.trim();
+      if (!value) return;
+      list.insert(list.length, value);
+      doc.commit();
+      input.value = '';
+      input.focus();
+    });
+  </script>
+</body>
+</html>

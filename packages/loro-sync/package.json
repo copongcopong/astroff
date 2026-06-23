@@ -1,0 +1,33 @@
+{
+  "name": "@astroff/loro-sync",
+  "type": "module",
+  "version": "0.1.0",
+  "main": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./actions": "./src/actions.ts",
+    "./client": "./src/client.ts"
+  },
+  "keywords": [
+    "astro-integration",
+    "loro",
+    "crdt",
+    "offline-first",
+    "sync"
+  ],
+  "dependencies": {
+    "better-sqlite3": "^12.0.0",
+    "loro-crdt": "^1.13.0",
+    "rollup": "^4.62.2",
+    "uuid": "^14.0.0",
+    "vite-plugin-top-level-await": "^1.6.0",
+    "vite-plugin-wasm": "^3.6.0"
+  },
+  "peerDependencies": {
+    "astro": "^7.0.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^26.0.0"
+  }
+}

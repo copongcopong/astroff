@@ -1,0 +1,19 @@
+{
+  "name": "astroff-loro-demo",
+  "type": "module",
+  "version": "0.0.1",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "typecheck": "astro check"
+  },
+  "dependencies": {
+    "@astrojs/node": "^11.0.0",
+    "@astroff/loro-sync": "workspace:*",
+    "astro": "^7.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0"
+  }
+}
