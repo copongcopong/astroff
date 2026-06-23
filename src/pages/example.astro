@@ -108,6 +108,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
   <script type="module">
     import { initClientDoc, pullFromServer, subscribeAndAutoPush } from '@astroff/loro-sync/client';
+    const doc = initClientDoc();
 
     const docId = new URLSearchParams(location.search).get('docId') || crypto.randomUUID().slice(0, 8);
     if (!new URLSearchParams(location.search).has('docId')) {
@@ -327,7 +328,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       const input = document.getElementById('item-input');
       const value = input.value.trim();
       if (!value) return;
-      list.insert(list.length, value);
+      list.insert(0, value);
       doc.commit();
       input.value = '';
       input.focus();

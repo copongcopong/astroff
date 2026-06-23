@@ -18,21 +18,21 @@
 │  (CRDT)      │                             │  ┌────────────────┐  │
 └──────────────┘                             │  │  LoroDoc cache │  │
         │                                    │  │  (in-memory)   │  │
-        │  periodic pull (3s)                │  └───────┬────────┘  │
-        ▼                                    │          │           │
-┌──────────────┐                             │  ┌───────▼────────┐  │
-│  Browser B   │────── sync.pull ──────────►│  │   SQLite DB    │  │
-│  LoroDoc     │                             │  │  (snapshot +   │  │
-│  (CRDT)      │                             │  │   update log)  │  │
-└──────────────┘                             │  └────────────────┘  │
-                                             └──────────────────────┘
+        │  SSE (real-time)  ┌────────────┐   │  └───────┬────────┘  │
+        │  or poll (3s)     │  Broadcast │   │          │           │
+        ▼                   │ EventEmitter│   │  ┌───────▼────────┐  │
+┌──────────────┐            └─────┬──────┘   │  │   SQLite DB    │  │
+│  Browser B   │────── sync.pull ──────────►│  │  (snapshot +   │  │
+│  LoroDoc     │◄─── event: update (SSE) ──│  │   update log)  │  │
+│  (CRDT)      │                             │  └────────────────┘  │
+└──────────────┘                             └──────────────────────┘
 ```
 
-**Pull-based delta sync**: clients send their version vector, server returns only missing operations. The first pull for a new client returns a full snapshot.
+**Delta sync over Actions**: clients send their version vector, server returns only missing operations. First pull = full snapshot.
+
+**Real-time via SSE**: after each push, the server broadcasts an `update` event to all connected clients. SSE is purely a **signal** — it carries no CRDT data, just a notification. Each client then pulls the actual delta bytes through `sync.pull`, the same action used in polling mode.
 
 **Snapshot compaction**: after each push, the server exports a fresh snapshot, saves it to SQLite, and purges the update log — O(1) cold-start.
-
----
 
 ## Installation
 
@@ -78,47 +78,145 @@ export const server = { sync };
 
 That's it — `sync.pull` and `sync.push` are now callable from the client.
 
-### 3. Use on the client
+### 3a. Real-time sync (SSE) — recommended
+
+Add an SSE endpoint that broadcasts push events to connected clients:
+
+```ts
+// src/pages/api/sse.ts
+import { sseBroadcast } from '../../lib/sse-broadcast';
+
+export const prerender = false;
+
+export async function GET({ request }: { request: Request }) {
+  const url = new URL(request.url);
+  const docName = url.searchParams.get('documentName') || 'default';
+  const encoder = new TextEncoder();
+  let closed = false;
+
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(`event: connected\ndata: ${JSON.stringify({ documentName: docName })}\n\n`));
+
+      const handler = () => {
+        if (closed) return;
+        controller.enqueue(encoder.encode(`event: update\ndata: ${JSON.stringify({ documentName: docName, ts: Date.now() })}\n\n`));
+      };
+
+      sseBroadcast.on(`doc:${docName}`, handler);
+
+      const keepAlive = setInterval(() => {
+        if (closed) return;
+        controller.enqueue(encoder.encode(': keepalive\n\n'));
+      }, 15000);
+
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        sseBroadcast.off(`doc:${docName}`, handler);
+        clearInterval(keepAlive);
+        controller.close();
+      };
+      request.signal.addEventListener('abort', cleanup);
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+    },
+  });
+}
+```
+
+```ts
+// src/lib/sse-broadcast.ts
+import { EventEmitter } from 'node:events';
+
+class SseBroadcast extends EventEmitter {
+  notify(name: string): void {
+    this.emit(`doc:${name}`);
+  }
+}
+
+export const sseBroadcast = new SseBroadcast();
+sseBroadcast.setMaxListeners(1000);
+```
+
+Then on the client, replace polling with an `EventSource`:
 
 ```html
 <script type="module">
-  import {
-    initClientDoc,
-    pullFromServer,
-    subscribeAndAutoPush,
-  } from '@astroff/loro-sync/client';
+  import { initClientDoc, pullFromServer, subscribeAndAutoPush } from '@astroff/loro-sync/client';
+
+  const docId = new URLSearchParams(location.search).get('docId') || crypto.randomUUID().slice(0, 8);
+  const doc = initClientDoc();
+  const list = doc.getList('items');
+  let serverVersion = {};
+
+  doc.subscribe(() => { /* re-render */ });
+
+  pullFromServer(doc, docId).then((version) => {
+    serverVersion = version;
+    subscribeAndAutoPush(doc, docId, () => serverVersion, (v) => { serverVersion = v; }, 500);
+
+    // SSE is a signal only — on 'update', pull the actual delta via the same action
+    const sse = new EventSource(`/api/sse?documentName=${encodeURIComponent(docId)}`);
+    sse.addEventListener('update', async () => {
+      serverVersion = await pullFromServer(doc, docId);
+    });
+  });
+</script>
+```
+
+### 3b. Polling (simpler, no SSE endpoint needed)
+
+```html
+<script type="module">
+  import { initClientDoc, pullFromServer, subscribeAndAutoPush } from '@astroff/loro-sync/client';
 
   const doc = initClientDoc();
   const list = doc.getList('items');
   let serverVersion = {};
 
-  doc.subscribe(() => {
-    // Re-render UI from list state
-  });
-
   pullFromServer(doc).then((version) => {
     serverVersion = version;
-    // Initial render
 
     subscribeAndAutoPush(doc, 'default',
       () => serverVersion,
       (v) => { serverVersion = v; },
-      500  // debounce ms
+      500
     );
 
-    // Poll for remote changes
+    // Poll every 3s for remote changes
     setInterval(async () => {
       serverVersion = await pullFromServer(doc);
     }, 3000);
   });
 
-  // Mutations must call doc.commit()
   function addItem(value) {
     list.insert(list.length, value);
     doc.commit();
   }
 </script>
 ```
+
+### Multiple documents
+
+Pass `docId` via the URL query string (`?docId=my-doc`) and forward it as `documentName` to `pullFromServer` / `subscribeAndAutoPush`. Each document is isolated in the same SQLite file.
+
+---
+
+## Running the demo
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:4321/example` (polling) or `http://localhost:4321/example-sse` (real-time) in two browser tabs. Add items — they appear in the other tab within 3 seconds (polling) or near-instantly (SSE).
 
 ---
 
@@ -175,7 +273,19 @@ interface LoroSyncOptions {
 1. Client diffs local doc against last-known server version → exports update bytes
 2. Server imports update into cached LoroDoc, persists to SQLite `updates` table
 3. Server runs **snapshot compaction**: exports a fresh snapshot, saves it to `documents.snapshot`, purges the update log
-4. Returns new version vector
+4. Server broadcasts an `update` event via SSE to all connected clients
+5. Returns new version vector
+
+### SSE broadcast
+
+SSE is a **signal, not the data transport**. The stream carries lightweight JSON notifications (`{"documentName":"...", "ts":...}`). Actual CRDT bytes always flow through `sync.pull`.
+
+1. After each `sync.push`, the server emits `doc:<name>` on an in-process `EventEmitter`
+2. Each SSE connection (per-client `EventSource`) listens for its document's events
+3. On receiving `update`, the client calls `pullFromServer` — the exact same action used in polling mode — to fetch the delta
+4. Keepalive comments (`: keepalive`) every 15s prevent proxy timeouts
+
+The SSE endpoint is a standard Astro server route (`src/pages/api/sse.ts`). No WebSocket server, no separate process — the EventEmitter is scoped to the Astro SSR process.
 
 ### Storage
 
@@ -211,11 +321,12 @@ doc.commit(); // ← required
 - **Multiple documents**: the `documentName` parameter in `pullFromServer` / `pushToServer` isolates separate documents in the same SQLite file
 - **Concurrency**: SQLite WAL mode supports concurrent readers. Writes serialize — fine for moderate-collaboration workloads
 - **Memory**: the in-memory LoroDoc cache holds one doc per document. Add LRU eviction to `sync-engine.ts` if you have many documents
+- **SSE connections**: each connected client holds an open HTTP connection. For hundreds of concurrent clients, add a reverse proxy (nginx, Caddy) with HTTP/2 to multiplex SSE streams
 
 ---
 
 ## Limitations
 
-- **Pull-based**: cross-client sync relies on periodic polling (3s in the demo). For real-time push, replace the `setInterval` with SSE or WebSocket
+- **SSE is in-process**: the `EventEmitter` broadcast only reaches clients connected to the same SSR process. For multi-process deployments, replace with Redis pub/sub or an external message broker
 - **No auth**: actions are unauthenticated. Add middleware or `context` checks to `sync.push` for production
-- **Single-server**: SQLite is local to one process. For horizontal scale, swap `db.ts` for a PostgreSQL adapter
+- **Single-server**: SQLite is local to one server. For horizontal scale, swap `db.ts` for a PostgreSQL adapter and replace the in-process EventEmitter
