@@ -237,11 +237,19 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         _connectSSE() {
           if (this.paused) return;
           if (this._sseConnection) { this._sseConnection.close(); this._sseConnection = null; }
+
+          // Show reconnecting banner, auto-hide after 3s
+          this.showOfflineBanner = true;
+          clearTimeout(this._reconnectBannerTimer);
+          this._reconnectBannerTimer = setTimeout(() => { this.showOfflineBanner = false; }, 3000);
+
           const sse = new EventSource(`/api/sse?documentName=${encodeURIComponent(this.docId)}`);
           this._sseConnection = sse;
 
           sse.addEventListener('connected', () => {
             this._log('SSE', `connected — stream open`);
+            this.showOfflineBanner = false;
+            clearTimeout(this._reconnectBannerTimer);
             this.syncStatus = 'SSE';
             if (this._dirty) this._schedulePush();
           });

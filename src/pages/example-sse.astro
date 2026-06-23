@@ -286,13 +286,27 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     // ── SSE connection ───────────────────────────────────────
     let sseReconnectTimer = null;
 
+    let reconnectBannerTimer = null;
+
     function connectSSE() {
       if (paused) return;
       if (sseConnection) { sseConnection.close(); sseConnection = null; }
+
+      // Show reconnecting banner, auto-hide after 3s
+      document.getElementById('offline-banner').classList.remove('hidden');
+      clearTimeout(reconnectBannerTimer);
+      reconnectBannerTimer = setTimeout(() => {
+        document.getElementById('offline-banner').classList.add('hidden');
+      }, 3000);
+
       const sse = new EventSource(`/api/sse?documentName=${encodeURIComponent(docId)}`);
       sseConnection = sse;
+
       sse.addEventListener('connected', (e) => {
         log('SSE', `connected — stream open`);
+        document.getElementById('offline-banner').classList.add('hidden');
+        clearTimeout(reconnectBannerTimer);
+        setSyncStatus('SSE');
         if (dirty) schedulePush();
       });
 
@@ -313,9 +327,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           }
         })();
       });
+
       sse.addEventListener('error', () => {
         log('SSE', `connection lost — reconnecting in 3s`);
-        document.getElementById('offline-banner').classList.remove('hidden');
         setSyncStatus('Offline');
         sse.close();
         if (!paused) sseReconnectTimer = setTimeout(connectSSE, 3000);
