@@ -237,7 +237,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     let importing = false;
     let pushTimer = null;
     let skipPullsUntil = 0;
-
+    let dirty = false;
     doc.subscribe(() => { renderList(); if (!importing) schedulePush(); });
 
     function schedulePush() {
@@ -245,6 +245,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       pushTimer = setTimeout(async () => {
         try {
           serverVersion = await pushToServer(doc, serverVersion, docId);
+          dirty = false;
           skipPullsUntil = Date.now() + 250;
         } catch (err) {
           console.error('Push failed:', err);
@@ -298,11 +299,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           try {
             serverVersion = await pullFromServer(doc, docId);
           } catch (err) {
-            log('ERROR', `SSE pull failed: ${err.message}`);
           } finally {
             importing = false;
             pullPromise = null;
-            schedulePush(); // flush offline changes merged during pull
+            if (dirty) schedulePush();
           }
         })();
       });
@@ -337,9 +337,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       e.preventDefault();
       const input = document.getElementById('item-input');
       const value = input.value.trim();
-      if (!value) return;
       list.insert(0, value);
       doc.commit();
+      dirty = true;
       input.value = '';
       input.focus();
     });
@@ -348,6 +348,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     clearBtn.addEventListener('click', () => {
       while (list.length > 0) list.delete(0, 1);
       doc.commit();
+      dirty = true;
     });
 
     // Share button

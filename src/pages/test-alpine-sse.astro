@@ -1,111 +1,7 @@
----
-import BaseLayout from '../layouts/BaseLayout.astro';
----
-<BaseLayout>
-  <main class="max-w-xl mx-auto px-4 py-16"
-    x-data="loroSync">
-
-    <header class="mb-10">
-      <div class="flex items-center gap-3 mb-4">
-        <div class="size-8 rounded-lg bg-primary flex items-center justify-center">
-          <span class="text-primary-foreground font-bold text-sm tracking-tight">LS</span>
-        </div>
-        <h1 class="text-xl font-semibold tracking-tight">Loro Sync</h1>
-        <span class="badge ml-auto text-xs"
-          :class="{
-            'border-emerald-500/30 text-emerald-400': syncStatus === 'SSE' || syncStatus === 'Synced',
-            'border-amber-500/30 text-amber-400': syncStatus === 'Offline',
-            'border-slate-500/30 text-slate-400': syncStatus === 'Paused',
-          }"
-          x-text="syncStatus">Offline</span>
-        <button class="btn btn-ghost btn-sm-icon text-muted-foreground" type="button"
-          @click="togglePause()"
-          :title="paused ? 'Resume sync' : 'Pause sync'">
-          <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-            x-show="!paused">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
-          </svg>
-          <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-            x-show="paused">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-          </svg>
-        </button>
-      </div>
-      <div class="flex items-center gap-2">
-        <span class="text-xs text-muted-foreground">Document:</span>
-        <span class="text-xs font-mono text-primary font-medium" x-text="docId"></span>
-        <button class="btn btn-ghost btn-sm text-muted-foreground text-xs" type="button"
-          @click="share()">Share</button>
-      </div>
-    </header>
-
-    <!-- Add form -->
-    <article class="card mb-6">
-      <section>
-        <form class="flex gap-2 p-3" @submit.prevent="addItem()">
-          <input type="text" class="input flex-1" placeholder="Add an item..."
-            x-model="input" required />
-          <button type="submit" class="btn btn-primary">Add</button>
-        </form>
-      </section>
-    </article>
-
-    <!-- Item list -->
-    <article class="card">
-      <header class="flex items-center justify-between mb-2">
-        <span class="text-xs text-muted-foreground ml-6 mt-4">
-          Items: <span x-text="items.length">0</span>
-        </span>
-        <button class="btn btn-ghost btn-sm text-muted-foreground mr-2 mt-4" type="button"
-          @click="clearAll()"
-          x-show="items.length > 0">Clear</button>
-      </header>
-      <section>
-        <template x-if="items.length === 0">
-          <div class="empty py-16 text-center">
-            <div class="size-12 rounded-full bg-muted mx-auto mb-3 flex items-center justify-center">
-              <svg class="size-6 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-            </div>
-            <p class="text-sm text-muted-foreground">Nothing here yet. Type something above.</p>
-          </div>
-        </template>
-        <template x-for="(item, i) in items" :key="i">
-          <div class="item p-3 flex items-center gap-3 group">
-            <span class="flex-1 truncate" x-text="item"></span>
-            <button class="btn btn-ghost btn-sm-icon text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
-              :aria-label="'Remove ' + item" type="button" @click="removeItem(i)">&times;</button>
-          </div>
-        </template>
-      </section>
-    </article>
-
-    <!-- Debug panel -->
-    <details class="card mt-6">
-      <summary class="cursor-pointer select-none px-6 py-3 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors flex items-center gap-2">
-        <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-        Debug Log <span x-text="debugLines" class="text-xs">0</span>
-      </summary>
-      <section class="border-t border-border px-0 py-0">
-        <pre class="text-xs font-mono text-muted-foreground max-h-80 overflow-y-auto p-4 m-0 whitespace-pre-wrap break-all"
-          style="background:var(--color-muted)"
-          x-ref="debugLog"></pre>
-      </section>
-    </details>
-
-    <footer class="mt-12">
-      <h3 class="text-sm font-medium text-muted-foreground mb-4">How sync works</h3>
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="card p-4"><div class="text-sm font-medium mb-1">Alpine.js</div><p class="text-xs text-muted-foreground">Reactive UI via <code>x-data</code>, <code>x-for</code>, <code>x-model</code> — zero manual DOM manipulation.</p></div>
-        <div class="card p-4"><div class="text-sm font-medium mb-1">Loro CRDT</div><p class="text-xs text-muted-foreground">Local-first conflict-free data type — offline edits, auto-merge.</p></div>
-        <div class="card p-4"><div class="text-sm font-medium mb-1">SSE Sync</div><p class="text-xs text-muted-foreground">Server-sent events signal remote changes. Client pulls delta via Actions.</p></div>
-      </div>
-    </footer>
-
   <script type="module">
     import Alpine from 'alpinejs';
     import { initClientDoc, pullFromServer, pushToServer } from '@astroff/loro-sync/client';
 
-    // ── Alpine component ────────────────────────────────────────
     document.addEventListener('alpine:init', () => {
       Alpine.data('loroSync', () => ({
         items: [],
@@ -114,16 +10,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         paused: false,
         docId: '',
         debugLines: 0,
-
-        // Internal (non-reactive via Alpine.raw or closures)
-        _loroDoc: null,
-        _loroList: null,
-        _serverVersion: {},
-        _pushing: false,
-        _pushTimer: null,
-        _sseConnection: null,
-        _sseReconnectTimer: null,
-        _peerId: '',
 
         init() {
           this.docId = new URLSearchParams(location.search).get('docId') || crypto.randomUUID().slice(0, 8);
@@ -142,24 +28,20 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           // _importing is true while a pullFromServer is in flight.
           // Prevents scheduling a push after remote data imports.
           this._importing = false;
+          this._dirty = false;
 
           doc.subscribe(() => {
             this._syncFromLoro();
             if (!this._importing) this._schedulePush();
           });
 
-          // Initial pull + SSE
-          // Set _importing=true so the doc.subscribe callback doesn't
-          // schedule a spurious push of data we just received from the server.
-          this._importing = true;
           pullFromServer(doc, this.docId).then((version) => {
             this._serverVersion = version;
             this.syncStatus = 'SSE';
+            this._connectSSE();
           }).catch((err) => {
             this.syncStatus = 'Offline';
             this._log('ERROR', `Initial pull failed: ${err.message}`);
-          }).finally(() => {
-            this._importing = false;
             this._connectSSE();
           });
 
@@ -171,17 +53,20 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           if (!v) return;
           this._loroList.insert(0, v);
           this._loroDoc.commit();
+          this._dirty = true;
           this.input = '';
         },
 
         removeItem(i) {
           this._loroList.delete(i, 1);
           this._loroDoc.commit();
+          this._dirty = true;
         },
 
         clearAll() {
           while (this._loroList.length > 0) this._loroList.delete(0, 1);
           this._loroDoc.commit();
+          this._dirty = true;
         },
 
         togglePause() {
@@ -203,12 +88,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           navigator.clipboard.writeText(url.href);
         },
 
-        // ── Internal ─────────────────────────────────────────
         _syncFromLoro() {
           const arr = [];
-          for (let i = 0; i < this._loroList.length; i++) {
-            arr.push(String(this._loroList.get(i)));
-          }
+          for (let i = 0; i < this._loroList.length; i++) arr.push(String(this._loroList.get(i)));
           this.items = arr;
         },
 
@@ -217,7 +99,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           this._pushTimer = setTimeout(async () => {
             try {
               this._serverVersion = await pushToServer(this._loroDoc, this._serverVersion, this.docId);
-              this._skipPullsUntil = Date.now() + 250; // suppress SSE echo of own push
+              this._dirty = false;
+              this._skipPullsUntil = Date.now() + 250;
             } catch (err) {
               this._log('ERROR', `Push failed: ${err.message}`);
             }
@@ -256,7 +139,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
               } finally {
                 this._importing = false;
                 _pullPromise = null;
-                this._schedulePush(); // flush offline changes merged during pull
+                if (this._dirty) this._schedulePush();
               }
             })();
           });
@@ -284,5 +167,3 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
     Alpine.start();
   </script>
-  </main>
-</BaseLayout>
