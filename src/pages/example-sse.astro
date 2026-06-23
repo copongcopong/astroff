@@ -288,6 +288,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       sseConnection = sse;
       sse.addEventListener('connected', (e) => {
         log('SSE', `connected — stream open`);
+        if (dirty) schedulePush();
       });
 
       sse.addEventListener('update', async (e) => {
@@ -299,6 +300,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           try {
             serverVersion = await pullFromServer(doc, docId);
           } catch (err) {
+            log('ERROR', `SSE pull failed: ${err.message}`);
           } finally {
             importing = false;
             pullPromise = null;
@@ -337,6 +339,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       e.preventDefault();
       const input = document.getElementById('item-input');
       const value = input.value.trim();
+      if (!value) return;
       list.insert(0, value);
       doc.commit();
       dirty = true;
@@ -350,7 +353,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       doc.commit();
       dirty = true;
     });
-
     // Share button
     document.getElementById('share-btn').addEventListener('click', () => {
       const url = new URL(location.href);
