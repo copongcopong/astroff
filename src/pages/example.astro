@@ -1,0 +1,183 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+<BaseLayout>
+  <main class="max-w-2xl mx-auto px-4 py-12">
+    <header class="mb-8 flex items-center gap-4">
+      <div class="avatar size-12 rounded-full bg-primary/10 flex items-center justify-center">
+        <span class="text-primary font-semibold text-lg">LS</span>
+      </div>
+      <div>
+        <h1 class="text-2xl font-semibold tracking-tight">Loro Sync</h1>
+        <p class="text-sm text-muted-foreground">Collaborative list — offline-first CRDT sync</p>
+      </div>
+      <span id="sync-badge" class="badge badge-outline ml-auto">Offline</span>
+    </header>
+
+    <article class="card mb-8">
+      <header>
+        <h2 class="text-lg font-medium">Add an item</h2>
+        <p class="text-sm text-muted-foreground">Changes sync automatically across tabs.</p>
+      </header>
+      <section>
+        <form id="add-form" class="flex gap-3">
+          <input
+            type="text"
+            id="item-input"
+            class="input flex-1"
+            placeholder="What needs doing?"
+            required
+            autocomplete="off"
+          />
+          <button type="submit" class="btn btn-primary">Add</button>
+        </form>
+      </section>
+    </article>
+
+    <article class="card">
+      <header class="flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-medium">Items</h2>
+          <p class="text-sm text-muted-foreground">
+            <span id="item-count">0</span> item(s)
+          </p>
+        </div>
+        <button id="clear-btn" class="btn btn-ghost btn-sm text-muted-foreground" type="button">
+          Clear all
+        </button>
+      </header>
+      <section>
+        <div id="item-list" class="divide-y divide-border">
+          <div class="empty py-12 text-center">
+            <p class="text-muted-foreground">No items yet. Add one above.</p>
+          </div>
+        </div>
+      </section>
+    </article>
+
+    <footer class="mt-8">
+      <div class="alert text-sm">
+        <p>
+          <strong>How sync works:</strong> each browser tab holds a local Loro CRDT document.
+          Changes push to the server via Astro Actions, and a 3-second poll pulls remote changes.
+          Data persists in SQLite.
+        </p>
+      </div>
+    </footer>
+  </main>
+
+  <script type="module">
+    import { initClientDoc, pullFromServer, subscribeAndAutoPush } from '@astroff/loro-sync/client';
+
+    const doc = initClientDoc();
+    const list = doc.getList('items');
+    let serverVersion = {};
+
+    const syncBadge = document.getElementById('sync-badge');
+    const itemList = document.getElementById('item-list');
+    const itemCount = document.getElementById('item-count');
+    const clearBtn = document.getElementById('clear-btn');
+    const emptyState = `<div class="empty py-12 text-center"><p class="text-muted-foreground">No items yet. Add one above.</p></div>`;
+
+    function escapeHtml(s) {
+      const div = document.createElement('div');
+      div.textContent = s;
+      return div.innerHTML;
+    }
+
+    function renderList() {
+      const items = [];
+      for (let i = 0; i < list.length; i++) {
+        items.push(String(list.get(i)));
+      }
+      itemCount.textContent = String(items.length);
+
+      if (items.length === 0) {
+        itemList.innerHTML = emptyState;
+        return;
+      }
+
+      itemList.innerHTML = items
+        .map(
+          (item, i) => `
+        <div class="item p-3 flex items-center gap-3 group">
+          <span class="flex-1 truncate">${escapeHtml(item)}</span>
+          <button
+            class="btn btn-ghost btn-sm-icon text-muted-foreground hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+            data-index="${i}"
+            aria-label="Remove ${escapeHtml(item)}"
+            type="button"
+          >&times;</button>
+        </div>`
+        )
+        .join('');
+
+      itemList.querySelectorAll('button[data-index]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = parseInt(btn.dataset.index);
+          list.delete(idx, 1);
+          doc.commit();
+        });
+      });
+    }
+
+    function setSyncStatus(status) {
+      syncBadge.textContent = status;
+      syncBadge.className = status === 'Synced'
+        ? 'badge badge-outline ml-auto border-emerald-500/30 text-emerald-400'
+        : 'badge badge-outline ml-auto border-amber-500/30 text-amber-400';
+    }
+
+    doc.subscribe(() => renderList());
+
+    // Initial pull
+    pullFromServer(doc)
+      .then((version) => {
+        serverVersion = version;
+        setSyncStatus('Synced');
+        renderList();
+
+        // Auto-push local changes
+        subscribeAndAutoPush(
+          doc,
+          'default',
+          () => serverVersion,
+          (v) => { serverVersion = v; },
+          500
+        );
+
+        // Poll for remote changes
+        setInterval(async () => {
+          try {
+            serverVersion = await pullFromServer(doc);
+          } catch (err) {
+            console.error('Pull failed:', err);
+          }
+        }, 3000);
+      })
+      .catch((err) => {
+        setSyncStatus('Offline');
+        console.error('Initial sync failed:', err);
+      });
+
+    // Form submit
+    document.getElementById('add-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('item-input');
+      const value = input.value.trim();
+      if (!value) return;
+      list.insert(list.length, value);
+      doc.commit();
+      input.value = '';
+      input.focus();
+    });
+
+    // Clear all
+    clearBtn.addEventListener('click', () => {
+      while (list.length > 0) {
+        list.delete(0, 1);
+      }
+      doc.commit();
+    });
+  </script>
+</BaseLayout>
