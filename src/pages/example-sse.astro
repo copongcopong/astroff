@@ -14,7 +14,11 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         </button>
       </div>
-      <p class="text-sm text-muted-foreground">Offline-first collaborative list &mdash; real-time via <span class="text-emerald-400 font-medium">SSE</span></p>
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-muted-foreground">Document:</span>
+        <span id="doc-id" class="text-xs font-mono text-primary font-medium"></span>
+        <button id="share-btn" class="btn btn-ghost btn-sm text-muted-foreground text-xs" type="button" title="Copy share link">Share</button>
+      </div>
     </header>
 
     <article class="card mb-6">
@@ -95,10 +99,17 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       </div>
     </footer>
   </main>
-
   <script type="module">
     import { initClientDoc, pullFromServer, subscribeAndAutoPush } from '@astroff/loro-sync/client';
 
+    const docId = new URLSearchParams(location.search).get('docId') || crypto.randomUUID().slice(0, 8);
+    if (!new URLSearchParams(location.search).has('docId')) {
+      const u = new URL(location.href);
+      u.searchParams.set('docId', docId);
+      history.replaceState(null, '', u);
+    }
+    document.getElementById('doc-id').textContent = docId;
+    document.title = `Loro Sync — ${docId}`;
     const doc = initClientDoc();
 
     // ── Intercept doc.import() to log remote merges with deltas
@@ -240,7 +251,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         pauseIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/>';
         pauseBtn.title = 'Pause sync';
         setSyncStatus('SSE');
-        unsubAutoPush = subscribeAndAutoPush(doc, 'default', () => serverVersion, (v) => { serverVersion = v; }, 500);
+        unsubAutoPush = subscribeAndAutoPush(doc, docId, () => serverVersion, (v) => { serverVersion = v; }, 500);
         log('PAUSE', 'Sync resumed — SSE active');
       }
     }
@@ -251,7 +262,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
     function connectSSE() {
       if (paused) return;
-      const sse = new EventSource(`/api/sse?documentName=default`);
+      const sse = new EventSource(`/api/sse?documentName=${encodeURIComponent(docId)}`);
 
       sse.addEventListener('connected', (e) => {
         log('SSE', `connected — stream open`);
@@ -284,8 +295,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       .then((version) => {
         serverVersion = version;
         setSyncStatus('SSE');
-        renderList();
-        unsubAutoPush = subscribeAndAutoPush(doc, 'default', () => serverVersion, (v) => { serverVersion = v; }, 500);
+        unsubAutoPush = subscribeAndAutoPush(doc, docId, () => serverVersion, (v) => { serverVersion = v; }, 500);
         sseConnection = connectSSE();
       })
       .catch((err) => {
@@ -310,6 +320,16 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     clearBtn.addEventListener('click', () => {
       while (list.length > 0) list.delete(0, 1);
       doc.commit();
+    });
+
+    // Share button
+    document.getElementById('share-btn').addEventListener('click', () => {
+      const url = new URL(location.href);
+      url.searchParams.set('docId', docId);
+      navigator.clipboard.writeText(url.href).then(() => {
+        document.getElementById('share-btn').textContent = 'Copied!';
+        setTimeout(() => { document.getElementById('share-btn').textContent = 'Share'; }, 1500);
+      });
     });
   </script>
 </BaseLayout>
