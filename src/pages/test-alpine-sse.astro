@@ -256,6 +256,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
               } finally {
                 this._importing = false;
                 _pullPromise = null;
+                this._schedulePush(); // flush offline changes merged during pull
               }
             })();
           });
