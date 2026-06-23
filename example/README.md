@@ -6,8 +6,8 @@ A running demo of `@astroff/loro-sync` styled with [Basecoat](https://basecoatui
 
 ```bash
 # From repo root
-pnpm install
-pnpm dev
+npm install
+npm run dev
 ```
 
 Open `http://localhost:4321/example` in two browser tabs. Add items in one tab — they appear in the other within 3 seconds.
@@ -60,7 +60,6 @@ Browser B ──sync.push──►
 
 ## Production build
 
-```bash
-pnpm build
+npm run build
 node dist/server/entry.mjs
 ```

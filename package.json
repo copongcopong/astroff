@@ -9,7 +9,7 @@
     "typecheck": "astro check"
   },
   "dependencies": {
-    "@astroff/loro-sync": "workspace:*",
+    "@astroff/loro-sync": "file:./packages/loro-sync",
     "@astrojs/node": "^11.0.0",
     "@tailwindcss/vite": "^4.3.1",
     "astro": "^7.0.0",
