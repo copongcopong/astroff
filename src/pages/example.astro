@@ -103,6 +103,29 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     import { initClientDoc, pullFromServer, subscribeAndAutoPush } from '@astroff/loro-sync/client';
 
     const doc = initClientDoc();
+
+    // ── Intercept doc.import() to log remote merges with deltas
+    const _import = doc.import.bind(doc);
+    let importSeq = 0;
+    doc.import = function (bytes) {
+      importSeq++;
+      const len = bytes?.length ?? 0;
+      const itemsBefore = list.length;
+      const peersBefore = doc.vvToFrontiers(doc.oplogVersion()).length;
+
+      _import(bytes);
+
+      const itemsAfter = list.length;
+      const peersAfter = doc.vvToFrontiers(doc.oplogVersion()).length;
+      const itemD = itemsAfter - itemsBefore;
+      const peerD = peersAfter - peersBefore;
+
+      if (itemD !== 0 || peerD !== 0) {
+        log('MERGE', `#${importSeq} import ${fmtBytes(len)} → items ${itemsBefore}→${itemsAfter} (${itemD>=0?'+':''}${itemD})  peers ${peersBefore}→${peersAfter} (${peerD>=0?'+':''}${peerD})`);
+      } else {
+        log('MERGE', `#${importSeq} import ${fmtBytes(len)} — no changes`);
+      }
+    };
     const list = doc.getList('items');
     let serverVersion = {};
 
