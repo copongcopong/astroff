@@ -10,6 +10,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         </div>
         <h1 class="text-xl font-semibold tracking-tight">Loro Sync</h1>
         <span id="sync-badge" class="badge ml-auto text-xs">Offline</span>
+        <button id="pause-btn" class="btn btn-ghost btn-sm-icon text-muted-foreground" type="button" title="Pause sync">
+          <svg class="size-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        </button>
       </div>
       <p class="text-sm text-muted-foreground">Offline-first collaborative list &mdash; add items, open a second tab, watch them sync.</p>
     </header>
@@ -247,36 +250,59 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
     function setSyncStatus(status) {
       syncBadge.textContent = status;
-      syncBadge.className = status === 'Synced'
-        ? 'badge ml-auto text-xs border-emerald-500/30 text-emerald-400'
-        : 'badge ml-auto text-xs border-amber-500/30 text-amber-400';
+      const map = {
+        'Synced':  'badge ml-auto text-xs border-emerald-500/30 text-emerald-400',
+        'Offline': 'badge ml-auto text-xs border-amber-500/30 text-amber-400',
+        'Paused':  'badge ml-auto text-xs border-slate-500/30 text-slate-400',
+      };
+      syncBadge.className = map[status] || map['Offline'];
     }
 
     doc.subscribe(() => renderList());
 
-    // Initial pull
+    // ── Pause / Resume ───────────────────────────────────────
+    let paused = false;
+    let pullTimer = null;
+    let unsubAutoPush = null;
+
+    const pauseBtn = document.getElementById('pause-btn');
+    const pauseIcon = pauseBtn.querySelector('svg');
+
+    function setPaused(state) {
+      paused = state;
+      if (paused) {
+        pauseIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>';
+        pauseBtn.title = 'Resume sync';
+        setSyncStatus('Paused');
+        if (pullTimer) { clearInterval(pullTimer); pullTimer = null; }
+        if (unsubAutoPush) { unsubAutoPush(); unsubAutoPush = null; }
+        log('PAUSE', 'Sync paused — no pull/push');
+      } else {
+        pauseIcon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 9v6m4-6v6m7-3a9 9 0 11-18 0 9 9 0 0118 0z"/>';
+        pauseBtn.title = 'Pause sync';
+        setSyncStatus('Synced');
+        // Restart auto-push
+        unsubAutoPush = subscribeAndAutoPush(doc, 'default', () => serverVersion, (v) => { serverVersion = v; }, 500);
+        // Restart polling
+        pullTimer = setInterval(async () => {
+          try { serverVersion = await pullFromServer(doc); } catch (err) { console.error('Pull failed:', err); }
+        }, 3000);
+        log('PAUSE', 'Sync resumed');
+      }
+    }
+
+    pauseBtn.addEventListener('click', () => setPaused(!paused));
+
+    // ── Initial pull ──────────────────────────────────────────
     pullFromServer(doc)
       .then((version) => {
         serverVersion = version;
         setSyncStatus('Synced');
         renderList();
 
-        // Auto-push local changes
-        subscribeAndAutoPush(
-          doc,
-          'default',
-          () => serverVersion,
-          (v) => { serverVersion = v; },
-          500
-        );
-
-        // Poll for remote changes
-        setInterval(async () => {
-          try {
-            serverVersion = await pullFromServer(doc);
-          } catch (err) {
-            console.error('Pull failed:', err);
-          }
+        unsubAutoPush = subscribeAndAutoPush(doc, 'default', () => serverVersion, (v) => { serverVersion = v; }, 500);
+        pullTimer = setInterval(async () => {
+          try { serverVersion = await pullFromServer(doc); } catch (err) { console.error('Pull failed:', err); }
         }, 3000);
       })
       .catch((err) => {
